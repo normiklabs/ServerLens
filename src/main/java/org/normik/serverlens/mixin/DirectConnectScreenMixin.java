@@ -21,12 +21,12 @@ import org.normik.serverlens.Main;
 import org.normik.serverlens.ServerDataUpdater;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.DirectJoinServerScreen;
 import net.minecraft.client.gui.screens.FaviconTexture;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -48,7 +48,7 @@ import java.util.List;
 
 @Mixin(DirectJoinServerScreen.class)
 @Implements(@Interface(iface = ServerDataUpdater.class, prefix = "serverlensUpdater$"))
-@SuppressWarnings({"unused", "SpellCheckingInspection"})
+
 public abstract class DirectConnectScreenMixin extends Screen {
 
     @Unique
@@ -103,8 +103,6 @@ public abstract class DirectConnectScreenMixin extends Screen {
     private static final int SERVERLENS$JOIN_BUTTON_Y_OFFSET = 108;
     @Unique
     private static final int SERVERLENS$ICON_SIZE = 32;
-    @Unique
-    private static final int SERVERLENS$MIN_ICON_SIZE = 8;
     @Unique
     private static final int SERVERLENS$TEXT_ICON_GAP = 3;
     @Unique
@@ -237,7 +235,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
     }
 
     @Inject(method = "extractRenderState", at = @At("TAIL"))
-    private void serverlens$renderExtras(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float a, CallbackInfo ci) {
+    private void serverlens$renderExtras(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         serverlens$updateAddressPreview();
 
         int rowWidth = Math.clamp(this.width - SERVERLENS$SIDE_PADDING * 2, SERVERLENS$MIN_ROW_WIDTH, SERVERLENS$MAX_ROW_WIDTH);
@@ -290,9 +288,9 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private void serverlens$renderServerIcon(GuiGraphicsExtractor graphics, int baseX, int baseY, int iconSize) {
         if (serverlens$serverIcon != null) {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, serverlens$serverIcon.textureLocation(), baseX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, iconSize, iconSize, iconSize, iconSize);
+            graphics.blit(GuiPipeline.TEXTURED, serverlens$serverIcon.textureLocation(), baseX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, iconSize, iconSize, iconSize, iconSize);
         } else {
-            graphics.blit(RenderPipelines.GUI_TEXTURED, SERVERLENS$DEFAULT_ICON, baseX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, iconSize, iconSize, iconSize, iconSize);
+            graphics.blit(GuiPipeline.TEXTURED, SERVERLENS$DEFAULT_ICON, baseX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, iconSize, iconSize, iconSize, iconSize);
         }
     }
 
@@ -340,7 +338,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
     private void serverlens$renderPing(GuiGraphicsExtractor graphics, int baseX, int rowWidth, int baseY) {
         Identifier pingTexture = serverlens$getPingTexture();
         int pingX = baseX + rowWidth - SERVERLENS$PING_X_OFFSET;
-        graphics.blit(RenderPipelines.GUI_TEXTURED, pingTexture, pingX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT);
+        graphics.blit(GuiPipeline.TEXTURED, pingTexture, pingX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT);
 
         serverlens$renderPlayerCount(graphics, pingX, baseY);
     }

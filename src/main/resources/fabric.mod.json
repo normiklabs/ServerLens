@@ -19,8 +19,8 @@
     "serverlens.mixins.json"
   ],
   "depends": {
-    "fabricloader": ">=0.19.3",
-    "minecraft": "~26.3",
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
     "fabric-api": "*"
   },
   "license": "Apache-2.0",
