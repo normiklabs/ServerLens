@@ -18,10 +18,9 @@ package org.normik.serverlens;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.normik.serverlens.logic.DirectConnectLogic;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.Optional;
 import java.util.concurrent.Executors;
@@ -34,7 +33,7 @@ public final class ServerLens {
 
     public static final String MOD_ID = "serverlens";
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(ServerLens.class);
+    private static final Logger LOGGER = LogManager.getLogger(ServerLens.class);
     private static final long PING_DEBOUNCE_MS = 120L;
     private static final String SCHEDULER_THREAD_NAME = "ServerLens-Scheduler";
     private static final boolean DEBUG_MODE = Boolean.getBoolean("serverlens.debug");
@@ -68,7 +67,7 @@ public final class ServerLens {
     }
 
     public static void requestPing(String address, boolean immediate) {
-        if (address == null || address.isBlank() || !ServerAddress.isValidAddress(address)) {
+        if (address == null || address.trim().isEmpty() || !DirectConnectLogic.isValidAddress(address)) {
             cancelPendingPing();
             return;
         }
@@ -154,7 +153,8 @@ public final class ServerLens {
         }
 
         Screen screen = client.screen;
-        if (screen instanceof ServerDataUpdater updater) {
+        if (screen instanceof ServerDataUpdater) {
+            ServerDataUpdater updater = (ServerDataUpdater) screen;
             updater.updateServerData(
                     result.name(),
                     result.motd(),

@@ -1,9 +1,10 @@
 {
   "required": true,
   "package": "org.normik.serverlens.mixin",
-  "compatibilityLevel": "JAVA_16",
+  "compatibilityLevel": "JAVA_8",
   "client": [
-    "DirectConnectScreenMixin"
+    "DirectConnectScreenMixin",
+    "MinecraftMixin"
   ],
   "injectors": {
     "defaultRequire": 1

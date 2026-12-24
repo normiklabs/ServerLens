@@ -17,7 +17,6 @@
 package org.normik.serverlens.fabric;
 
 import net.fabricmc.api.ClientModInitializer;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import org.normik.serverlens.ServerLens;
 
 public final class ServerLensFabric implements ClientModInitializer {
@@ -25,6 +24,5 @@ public final class ServerLensFabric implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ServerLens.init();
-        ClientLifecycleEvents.CLIENT_STOPPING.register(ignored -> ServerLens.shutdown());
     }
 }

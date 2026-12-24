@@ -16,6 +16,7 @@
 
 package org.normik.serverlens.logic;
 
+import com.google.common.net.HostAndPort;
 import com.google.common.net.InetAddresses;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.Channel;
@@ -32,13 +33,9 @@ import io.netty.channel.epoll.Epoll;
 import io.netty.channel.epoll.EpollSocketChannel;
 import io.netty.channel.socket.nio.NioSocketChannel;
 import io.netty.handler.timeout.ReadTimeoutHandler;
+import net.minecraft.ChatFormatting;
 import net.minecraft.SharedConstants;
 import net.minecraft.Util;
-import net.minecraft.client.multiplayer.ServerData;
-import net.minecraft.client.multiplayer.resolver.AddressCheck;
-import net.minecraft.client.multiplayer.resolver.ResolvedServerAddress;
-import net.minecraft.client.multiplayer.resolver.ServerAddress;
-import net.minecraft.client.multiplayer.resolver.ServerRedirectHandler;
 import net.minecraft.network.Connection;
 import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.PacketDecoder;
@@ -56,10 +53,15 @@ import net.minecraft.network.protocol.status.ClientboundStatusResponsePacket;
 import net.minecraft.network.protocol.status.ServerStatus;
 import net.minecraft.network.protocol.status.ServerboundPingRequestPacket;
 import net.minecraft.network.protocol.status.ServerboundStatusRequestPacket;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.normik.serverlens.ServerDataUpdater.PingState;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
+import javax.naming.directory.Attribute;
+import javax.naming.directory.Attributes;
+import javax.naming.directory.DirContext;
+import javax.naming.directory.InitialDirContext;
+import java.net.IDN;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
@@ -67,6 +69,8 @@ import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.Hashtable;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -85,7 +89,7 @@ import java.util.function.Function;
 
 public final class DirectConnectLogic {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(DirectConnectLogic.class);
+    private static final Logger LOGGER = LogManager.getLogger(DirectConnectLogic.class);
     private static final int DEFAULT_MINECRAFT_PORT = 25565;
     private static final int CONNECT_TIMEOUT_MS = 3_000;
     private static final int READ_TIMEOUT_SECONDS = 4;
@@ -98,16 +102,12 @@ public final class DirectConnectLogic {
     private static final long RESULT_CACHE_TTL_MS = 15_000L;
     private static final int MAX_RESULT_CACHE_ENTRIES = 32;
     private static final long UNKNOWN_PING = -1L;
-    private static final int ERROR_COLOR = 0xFFFF0000;
     private static final String PLAYER_COUNT_SEPARATOR = "/";
 
-    private static final Component CANNOT_RESOLVE_MESSAGE = new TranslatableComponent("multiplayer.status.cannot_resolve").withStyle(style -> style.withColor(ERROR_COLOR));
-    private static final Component CANNOT_CONNECT_MESSAGE = new TranslatableComponent("multiplayer.status.cannot_connect").withStyle(style -> style.withColor(ERROR_COLOR));
-    private static final Component FINISHED_MESSAGE = new TranslatableComponent("multiplayer.status.finished");
-    private static final Component CANCELLED_MESSAGE = new TranslatableComponent("multiplayer.status.cancelled");
-    private static final Component UNREQUESTED_MESSAGE = new TranslatableComponent("multiplayer.status.unrequested");
+    private static final Component CANNOT_RESOLVE_MESSAGE = new TranslatableComponent("multiplayer.status.cannot_resolve").withStyle(ChatFormatting.RED);
+    private static final Component CANNOT_CONNECT_MESSAGE = new TranslatableComponent("multiplayer.status.cannot_connect").withStyle(ChatFormatting.RED);
 
-    private static final Function<ServerAddress, List<InetSocketAddress>> CACHED_MULTI_RESOLVER = DirectConnectLogic::resolveAllWithCache;
+    private static final Function<ParsedAddress, List<InetSocketAddress>> CACHED_MULTI_RESOLVER = DirectConnectLogic::resolveAllWithCache;
     private static final ConcurrentHashMap<String, CachedAddresses> DNS_CACHE = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, CachedResult> RESULT_CACHE = new ConcurrentHashMap<>();
     private static final AtomicInteger DNS_THREAD_COUNTER = new AtomicInteger();
@@ -118,9 +118,21 @@ public final class DirectConnectLogic {
     });
     private static final AtomicBoolean WARMED_UP = new AtomicBoolean(false);
 
-    private static final class ResolverHolders {
-        private static final AddressCheck ADDRESS_CHECK = AddressCheck.createFromService();
-        private static final ServerRedirectHandler SRV_HANDLER = ServerRedirectHandler.createDnsSrvRedirectHandler();
+    private static final class SrvResolverHolder {
+        private static final DirContext DIR_CONTEXT = createDirContext();
+
+        private static DirContext createDirContext() {
+            try {
+                Class.forName("com.sun.jndi.dns.DnsContextFactory");
+                Hashtable<String, String> env = new Hashtable<>();
+                env.put("java.naming.factory.initial", "com.sun.jndi.dns.DnsContextFactory");
+                env.put("java.naming.provider.url", "dns:");
+                env.put("com.sun.jndi.dns.timeout.retries", "1");
+                return new InitialDirContext(env);
+            } catch (Throwable ignored) {
+                return null;
+            }
+        }
     }
 
     private DirectConnectLogic() {
@@ -131,28 +143,155 @@ public final class DirectConnectLogic {
         void cancel();
     }
 
-    public record PingResult(
-            String name,
-            Component motd,
-            String playerCount,
-            long ping,
-            PingState state,
-            Component version,
-            byte[] faviconBytes,
-            boolean finalResult
-    ) {
+    public static final class ParsedAddress {
+        private final String host;
+        private final int port;
+
+        public ParsedAddress(String host, int port) {
+            this.host = host;
+            this.port = port;
+        }
+
+        public String getHost() {
+            return host;
+        }
+
+        public int getPort() {
+            return port;
+        }
     }
 
-    private record CachedAddresses(List<InetSocketAddress> addresses, long expiresAtMillis) {
+    public static final class PingResult {
+        private final String name;
+        private final Component motd;
+        private final String playerCount;
+        private final long ping;
+        private final PingState state;
+        private final Component version;
+        private final byte[] faviconBytes;
+        private final boolean finalResult;
+
+        public PingResult(
+                String name,
+                Component motd,
+                String playerCount,
+                long ping,
+                PingState state,
+                Component version,
+                byte[] faviconBytes,
+                boolean finalResult
+        ) {
+            this.name = name;
+            this.motd = motd;
+            this.playerCount = playerCount;
+            this.ping = ping;
+            this.state = state;
+            this.version = version;
+            this.faviconBytes = faviconBytes;
+            this.finalResult = finalResult;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public Component motd() {
+            return motd;
+        }
+
+        public String playerCount() {
+            return playerCount;
+        }
+
+        public long ping() {
+            return ping;
+        }
+
+        public PingState state() {
+            return state;
+        }
+
+        public Component version() {
+            return version;
+        }
+
+        public byte[] faviconBytes() {
+            return faviconBytes;
+        }
+
+        public boolean finalResult() {
+            return finalResult;
+        }
     }
 
-    private record CachedResult(PingResult result, long expiresAtMillis) {
+    private static final class CachedAddresses {
+        private final List<InetSocketAddress> addresses;
+        private final long expiresAtMillis;
+
+        private CachedAddresses(List<InetSocketAddress> addresses, long expiresAtMillis) {
+            this.addresses = addresses;
+            this.expiresAtMillis = expiresAtMillis;
+        }
+
+        private List<InetSocketAddress> addresses() {
+            return addresses;
+        }
+
+        private long expiresAtMillis() {
+            return expiresAtMillis;
+        }
     }
 
-    /**
-     * Pre-warms Netty transport, status protocol codecs, Mojang's AddressCheck blocklist,
-     * and the JNDI SRV resolver off the client thread so the very first ping has zero cold-start lag.
-     */
+    private static final class CachedResult {
+        private final PingResult result;
+        private final long expiresAtMillis;
+
+        private CachedResult(PingResult result, long expiresAtMillis) {
+            this.result = result;
+            this.expiresAtMillis = expiresAtMillis;
+        }
+
+        private PingResult result() {
+            return result;
+        }
+
+        private long expiresAtMillis() {
+            return expiresAtMillis;
+        }
+    }
+
+    public static boolean isValidAddress(String address) {
+        return parseAddress(address) != null;
+    }
+
+    public static ParsedAddress parseAddress(String address) {
+        if (address == null) {
+            return null;
+        }
+        String trimmed = address.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        try {
+            HostAndPort hostAndPort = HostAndPort.fromString(trimmed).withDefaultPort(DEFAULT_MINECRAFT_PORT);
+            String rawHost = hostAndPort.getHost();
+            if (rawHost == null || rawHost.isEmpty()) {
+                return null;
+            }
+            int port = hostAndPort.getPort();
+            if (port < 1 || port > 65535) {
+                return null;
+            }
+            String asciiHost = InetAddresses.isInetAddress(rawHost) ? rawHost : IDN.toASCII(rawHost);
+            if (asciiHost.isEmpty()) {
+                return null;
+            }
+            return new ParsedAddress(asciiHost, port);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     public static void warmUpAsync(boolean useNativeTransport) {
         if (!WARMED_UP.compareAndSet(false, true)) {
             return;
@@ -163,9 +302,8 @@ public final class DirectConnectLogic {
                 if (ConnectionProtocol.STATUS == null) {
                     return;
                 }
-                var unusedCheck = ResolverHolders.ADDRESS_CHECK;
-                var unusedSrv = ResolverHolders.SRV_HANDLER;
-                if (unusedCheck == null || unusedSrv == null) {
+                DirContext unusedSrv = SrvResolverHolder.DIR_CONTEXT;
+                if (unusedSrv == null) {
                     return;
                 }
             } catch (Throwable ignored) {
@@ -174,7 +312,7 @@ public final class DirectConnectLogic {
     }
 
     public static Optional<PingResult> getCachedResult(String address) {
-        if (address == null || address.isBlank()) {
+        if (address == null || address.trim().isEmpty()) {
             return Optional.empty();
         }
         String key = normalizeCacheKey(address);
@@ -200,7 +338,7 @@ public final class DirectConnectLogic {
                 useNativeTransport,
                 timeoutScheduler,
                 CACHED_MULTI_RESOLVER,
-                SharedConstants.getProtocolVersion(),
+                SharedConstants.getCurrentVersion().getProtocolVersion(),
                 OVERALL_TIMEOUT_MS,
                 result -> {
                     cacheIfSuccessful(address, result);
@@ -209,39 +347,17 @@ public final class DirectConnectLogic {
         );
     }
 
-    public static PingHandle pingServerAsync(
-            String address,
-            boolean useNativeTransport,
-            ScheduledExecutorService timeoutScheduler,
-            Function<ServerAddress, Optional<InetSocketAddress>> addressResolver,
-            int expectedProtocolVersion,
-            long overallTimeoutMs,
-            Consumer<PingResult> callback
-    ) {
-        Function<ServerAddress, List<InetSocketAddress>> multiResolver =
-                raw -> addressResolver.apply(raw).map(List::of).orElse(List.of());
-        return pingServerAsyncMulti(
-                address,
-                useNativeTransport,
-                timeoutScheduler,
-                multiResolver,
-                expectedProtocolVersion,
-                overallTimeoutMs,
-                callback
-        );
-    }
-
     public static PingHandle pingServerAsyncMulti(
             String address,
             boolean useNativeTransport,
             ScheduledExecutorService timeoutScheduler,
-            Function<ServerAddress, List<InetSocketAddress>> addressResolver,
+            Function<ParsedAddress, List<InetSocketAddress>> addressResolver,
             int expectedProtocolVersion,
             long overallTimeoutMs,
             Consumer<PingResult> callback
     ) {
-        ServerAddress rawAddress = ServerAddress.parseString(address);
-        if (!ServerAddress.isValidAddress(address)) {
+        ParsedAddress rawAddress = parseAddress(address);
+        if (rawAddress == null) {
             callback.accept(unreachableResult(address, CANNOT_RESOLVE_MESSAGE));
             return () -> {
             };
@@ -289,7 +405,7 @@ public final class DirectConnectLogic {
         return address.trim().toLowerCase(Locale.ROOT);
     }
 
-    private static String dnsCacheKey(ServerAddress rawAddress) {
+    private static String dnsCacheKey(ParsedAddress rawAddress) {
         return rawAddress.getHost().toLowerCase(Locale.ROOT) + ":" + rawAddress.getPort();
     }
 
@@ -307,7 +423,7 @@ public final class DirectConnectLogic {
         RESULT_CACHE.put(normalizeCacheKey(address), new CachedResult(result, now + RESULT_CACHE_TTL_MS));
     }
 
-    private static List<InetSocketAddress> resolveAllWithCache(ServerAddress rawAddress) {
+    private static List<InetSocketAddress> resolveAllWithCache(ParsedAddress rawAddress) {
         String cacheKey = dnsCacheKey(rawAddress);
         long now = System.currentTimeMillis();
         CachedAddresses cached = DNS_CACHE.get(cacheKey);
@@ -325,45 +441,63 @@ public final class DirectConnectLogic {
         return resolved;
     }
 
-    private static List<InetSocketAddress> resolveAllParallel(ServerAddress rawAddress) {
-        if (!ResolverHolders.ADDRESS_CHECK.isAllowed(rawAddress)) {
-            return List.of();
+    private static Optional<ParsedAddress> lookupSrvRedirect(ParsedAddress rawAddress) {
+        DirContext context = SrvResolverHolder.DIR_CONTEXT;
+        if (context == null) {
+            return Optional.empty();
         }
+        try {
+            Attributes attributes = context.getAttributes("_minecraft._tcp." + rawAddress.getHost(), new String[]{"SRV"});
+            Attribute srv = attributes.get("srv");
+            if (srv == null) {
+                return Optional.empty();
+            }
+            String[] parts = srv.get().toString().split(" ", 4);
+            if (parts.length < 4) {
+                return Optional.empty();
+            }
+            int port = Integer.parseInt(parts[2]);
+            String targetHost = parts[3];
+            if (targetHost.endsWith(".")) {
+                targetHost = targetHost.substring(0, targetHost.length() - 1);
+            }
+            if (targetHost.isEmpty() || port < 1 || port > 65535) {
+                return Optional.empty();
+            }
+            return Optional.of(new ParsedAddress(targetHost, port));
+        } catch (Throwable ignored) {
+            return Optional.empty();
+        }
+    }
 
+    private static List<InetSocketAddress> resolveAllParallel(ParsedAddress rawAddress) {
         String host = rawAddress.getHost();
         int port = rawAddress.getPort();
 
-        // Numeric IP literals never have DNS SRV records and don't need system DNS lookup.
         if (InetAddresses.isInetAddress(host)) {
             InetSocketAddress socketAddress = new InetSocketAddress(InetAddresses.forString(host), port);
-            return isAllowedSocket(socketAddress) ? List.of(socketAddress) : List.of();
+            return Collections.singletonList(socketAddress);
         }
 
-        // Custom ports never use _minecraft._tcp SRV redirects.
         if (port != DEFAULT_MINECRAFT_PORT) {
             return resolveHostAddresses(host, port);
         }
 
-        // Run A/AAAA and SRV lookups in parallel; cap SRV wait once A/AAAA succeeds.
         CompletableFuture<List<InetSocketAddress>> directFuture =
                 CompletableFuture.supplyAsync(() -> resolveHostAddresses(host, port), DNS_EXECUTOR);
-        CompletableFuture<Optional<ServerAddress>> srvFuture =
-                CompletableFuture.supplyAsync(() -> ResolverHolders.SRV_HANDLER.lookupRedirect(rawAddress), DNS_EXECUTOR);
+        CompletableFuture<Optional<ParsedAddress>> srvFuture =
+                CompletableFuture.supplyAsync(() -> lookupSrvRedirect(rawAddress), DNS_EXECUTOR);
 
-        Optional<ServerAddress> srvTarget = Optional.empty();
+        Optional<ParsedAddress> srvTarget = Optional.empty();
         try {
             List<InetSocketAddress> directAddresses = directFuture.join();
             try {
                 srvTarget = srvFuture.get(directAddresses.isEmpty() ? OVERALL_TIMEOUT_MS : SRV_WAIT_CAP_MS, TimeUnit.MILLISECONDS);
             } catch (Exception ignored) {
-                // SRV timed out or failed; fall back immediately to A/AAAA results.
             }
 
             if (srvTarget.isPresent()) {
-                ServerAddress redirected = srvTarget.get();
-                if (!ResolverHolders.ADDRESS_CHECK.isAllowed(redirected)) {
-                    return List.of();
-                }
+                ParsedAddress redirected = srvTarget.get();
                 List<InetSocketAddress> redirectedAddresses = resolveHostAddresses(redirected.getHost(), redirected.getPort());
                 if (!redirectedAddresses.isEmpty()) {
                     return redirectedAddresses;
@@ -371,7 +505,7 @@ public final class DirectConnectLogic {
             }
             return directAddresses;
         } catch (RuntimeException e) {
-            return List.of();
+            return Collections.emptyList();
         }
     }
 
@@ -382,16 +516,12 @@ public final class DirectConnectLogic {
             List<InetSocketAddress> ipv6 = new ArrayList<>(all.length);
             for (InetAddress inetAddress : all) {
                 InetSocketAddress socketAddress = new InetSocketAddress(inetAddress, port);
-                if (!isAllowedSocket(socketAddress)) {
-                    continue;
-                }
                 if (inetAddress instanceof Inet4Address) {
                     ipv4.add(socketAddress);
                 } else if (inetAddress instanceof Inet6Address) {
                     ipv6.add(socketAddress);
                 }
             }
-            // Interleave IPv4 & IPv6 (Happy Eyeballs) so dual-stack hosts with one broken family connect fast.
             List<InetSocketAddress> ordered = new ArrayList<>(ipv4.size() + ipv6.size());
             int max = Math.max(ipv4.size(), ipv6.size());
             for (int i = 0; i < max; i++) {
@@ -402,17 +532,13 @@ public final class DirectConnectLogic {
                     ordered.add(ipv6.get(i));
                 }
             }
-            return List.copyOf(ordered);
+            return Collections.unmodifiableList(ordered);
         } catch (UnknownHostException e) {
-            return List.of();
+            return Collections.emptyList();
         }
     }
 
-    private static boolean isAllowedSocket(InetSocketAddress socketAddress) {
-        return ResolverHolders.ADDRESS_CHECK.isAllowed(ResolvedServerAddress.from(socketAddress));
-    }
-
-    private static void promoteWinningAddress(ServerAddress rawAddress, InetSocketAddress winner) {
+    private static void promoteWinningAddress(ParsedAddress rawAddress, InetSocketAddress winner) {
         String key = dnsCacheKey(rawAddress);
         long now = System.currentTimeMillis();
         DNS_CACHE.computeIfPresent(key, (k, existing) -> {
@@ -426,7 +552,7 @@ public final class DirectConnectLogic {
                     reordered.add(candidate);
                 }
             }
-            return new CachedAddresses(List.copyOf(reordered), Math.max(existing.expiresAtMillis(), now + DNS_CACHE_TTL_MS));
+            return new CachedAddresses(Collections.unmodifiableList(reordered), Math.max(existing.expiresAtMillis(), now + DNS_CACHE_TTL_MS));
         });
     }
 
@@ -470,7 +596,7 @@ public final class DirectConnectLogic {
 
     private static final class PingSession {
         private final String displayAddress;
-        private final ServerAddress rawAddress;
+        private final ParsedAddress rawAddress;
         private final boolean useNativeTransport;
         private final ScheduledExecutorService scheduler;
         private final int expectedProtocolVersion;
@@ -494,7 +620,7 @@ public final class DirectConnectLogic {
 
         private PingSession(
                 String displayAddress,
-                ServerAddress rawAddress,
+                ParsedAddress rawAddress,
                 boolean useNativeTransport,
                 ScheduledExecutorService scheduler,
                 int expectedProtocolVersion,
@@ -511,7 +637,7 @@ public final class DirectConnectLogic {
         }
 
         private void start(
-                Function<ServerAddress, List<InetSocketAddress>> addressResolver,
+                Function<ParsedAddress, List<InetSocketAddress>> addressResolver,
                 long overallTimeoutMs
         ) {
             if (overallTimeoutMs > 0L) {
@@ -565,7 +691,6 @@ public final class DirectConnectLogic {
                 return;
             }
 
-            // Happy Eyeballs: start candidate 0 immediately; launch candidate 1 after 200ms or immediately if candidate 0 fails.
             AtomicBoolean secondStarted = new AtomicBoolean(false);
             Runnable launchSecond = () -> {
                 if (secondStarted.compareAndSet(false, true) && !isTerminated() && !winnerSelected.get()) {
@@ -594,7 +719,7 @@ public final class DirectConnectLogic {
                     .group(getEventLoopGroup(useNativeTransport))
                     .channel(getChannelClass(useNativeTransport))
                     .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MS)
-                    .handler(new ChannelInitializer<>() {
+                    .handler(new ChannelInitializer<Channel>() {
                         @Override
                         protected void initChannel(Channel channel) {
                             try {
@@ -626,7 +751,7 @@ public final class DirectConnectLogic {
                                         promoteWinningAddress(rawAddress, socketAddress);
                                     }
                                     ch.closeFuture().addListener((ChannelFutureListener) closeFuture -> onChannelClosed());
-                                    ch.eventLoop().execute(() -> sendStatusRequest(connection, ch, socketAddress));
+                                    ch.eventLoop().execute(() -> sendStatusRequest(connection, ch));
                                 }
                             });
                         }
@@ -660,7 +785,7 @@ public final class DirectConnectLogic {
             });
         }
 
-        private void sendStatusRequest(Connection connection, Channel channel, InetSocketAddress socketAddress) {
+        private void sendStatusRequest(Connection connection, Channel channel) {
             if (isTerminated()) {
                 closeChannelQuietly(channel);
                 return;
@@ -717,8 +842,6 @@ public final class DirectConnectLogic {
 
                     byte[] faviconBytes = decodeFavicon(status.getFavicon());
 
-                    // Emit full preview immediately on RTT 2 using the measured TCP SYN-ACK RTT,
-                    // then silently refine ping with the exact Minecraft pong RTT on RTT 3.
                     long initialPing = connectRttMs >= 0L ? connectRttMs : Math.max(0L, Util.getMillis() - statusRequestSentAt);
                     PingResult partial = new PingResult(
                             displayAddress,
@@ -805,25 +928,35 @@ public final class DirectConnectLogic {
             }
         }
 
-        private void completeWithFailure(Component message) {
+        private void completeWithFailure(Component reason) {
             if (!finished.compareAndSet(false, true) || cancelled.get()) {
                 return;
             }
-            cancelTimers();
-            callback.accept(unreachableResult(displayAddress, message));
+            cleanupResources();
+            callback.accept(unreachableResult(displayAddress, reason));
         }
 
         private void cancel() {
-            if (!cancelled.compareAndSet(false, true)) {
-                return;
-            }
+            cancelled.set(true);
             finished.set(true);
-            cancelTimers();
             cleanupResources();
         }
 
         private boolean isTerminated() {
             return cancelled.get() || finished.get();
+        }
+
+        private void cleanupResources() {
+            cancelTimers();
+            closeChannelQuietly(activeChannelRef.getAndSet(null));
+            List<ChannelFuture> toCancel;
+            synchronized (pendingConnectFutures) {
+                toCancel = new ArrayList<>(pendingConnectFutures);
+                pendingConnectFutures.clear();
+            }
+            for (ChannelFuture future : toCancel) {
+                closeFutureOrChannel(future);
+            }
         }
 
         private void cancelTimers() {
@@ -841,28 +974,22 @@ public final class DirectConnectLogic {
             }
         }
 
-        private void closeOtherPendingConnects(Channel winningChannel) {
+        private void closeOtherPendingConnects(Channel winnerChannel) {
+            List<ChannelFuture> snapshot;
             synchronized (pendingConnectFutures) {
-                for (ChannelFuture future : pendingConnectFutures) {
-                    if (future.channel() != winningChannel) {
-                        closeFutureOrChannel(future);
-                    }
-                }
+                snapshot = new ArrayList<>(pendingConnectFutures);
             }
-        }
-
-        private void cleanupResources() {
-            activeConnectionRef.set(null);
-            closeChannelQuietly(activeChannelRef.getAndSet(null));
-            synchronized (pendingConnectFutures) {
-                for (ChannelFuture future : pendingConnectFutures) {
+            for (ChannelFuture future : snapshot) {
+                if (future.channel() != winnerChannel) {
                     closeFutureOrChannel(future);
                 }
-                pendingConnectFutures.clear();
             }
         }
 
         private static void closeFutureOrChannel(ChannelFuture future) {
+            if (future == null) {
+                return;
+            }
             if (!future.isDone()) {
                 future.cancel(false);
             }

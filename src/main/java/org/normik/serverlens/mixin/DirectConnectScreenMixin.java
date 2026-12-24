@@ -28,19 +28,18 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.DirectJoinServerScreen;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TextComponent;
 import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.normik.serverlens.ServerDataUpdater;
 import org.normik.serverlens.ServerDataUpdater.PingState;
 import org.normik.serverlens.ServerLens;
 import org.normik.serverlens.logic.DirectConnectLogic;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.spongepowered.asm.mixin.Implements;
 import org.spongepowered.asm.mixin.Interface;
 import org.spongepowered.asm.mixin.Mixin;
@@ -53,6 +52,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
@@ -61,7 +61,7 @@ import java.util.Optional;
 public abstract class DirectConnectScreenMixin extends Screen {
 
     @Unique
-    private static final Logger SERVERLENS$LOGGER = LoggerFactory.getLogger(DirectConnectScreenMixin.class);
+    private static final Logger SERVERLENS$LOGGER = LogManager.getLogger(DirectConnectScreenMixin.class);
     @Unique
     private static final String SERVERLENS$MOD_ID = "serverlens";
     @Unique
@@ -210,7 +210,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private int serverlens$cachedMotdWidth = -1;
     @Unique
-    private List<FormattedCharSequence> serverlens$cachedMotdLines = List.of();
+    private List<FormattedCharSequence> serverlens$cachedMotdLines = Collections.emptyList();
     @Unique
     private Component serverlens$cachedPlayersComponent;
     @Unique
@@ -255,8 +255,11 @@ public abstract class DirectConnectScreenMixin extends Screen {
 
         int lowestBottom = defaultButtonTop + selectButton.getHeight();
         for (GuiEventListener child : this.children()) {
-            if (child instanceof AbstractWidget widget && widget != ipEdit && widget.y >= defaultButtonTop) {
-                lowestBottom = Math.max(lowestBottom, widget.y + widget.getHeight());
+            if (child instanceof AbstractWidget) {
+                AbstractWidget widget = (AbstractWidget) child;
+                if (widget != ipEdit && widget.y >= defaultButtonTop) {
+                    lowestBottom = Math.max(lowestBottom, widget.y + widget.getHeight());
+                }
             }
         }
 
@@ -267,8 +270,11 @@ public abstract class DirectConnectScreenMixin extends Screen {
         }
 
         for (GuiEventListener child : this.children()) {
-            if (child instanceof AbstractWidget widget && widget != ipEdit && widget.y >= defaultButtonTop) {
-                widget.y += shiftY;
+            if (child instanceof AbstractWidget) {
+                AbstractWidget widget = (AbstractWidget) child;
+                if (widget != ipEdit && widget.y >= defaultButtonTop) {
+                    widget.y += shiftY;
+                }
             }
         }
     }
@@ -373,7 +379,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
         }
 
         String address = ipEdit.getValue().trim();
-        if (address.isEmpty() || !ServerAddress.isValidAddress(address)) {
+        if (address.isEmpty() || !DirectConnectLogic.isValidAddress(address)) {
             if (!serverlens$lastAddress.isEmpty() || serverlens$serverState != PingState.INITIAL) {
                 ServerLens.cancelPendingPing();
                 serverlens$resetPreview();
@@ -413,7 +419,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
         serverlens$cachedNameWidth = -1;
         serverlens$cachedNameComponent = TextComponent.EMPTY;
         serverlens$cachedMotdWidth = -1;
-        serverlens$cachedMotdLines = List.of();
+        serverlens$cachedMotdLines = Collections.emptyList();
         serverlens$cachedPlayersComponent = null;
         serverlens$cachedMaxPlayersComponent = null;
         serverlens$cachedPlayersWidth = 0;
@@ -453,8 +459,8 @@ public abstract class DirectConnectScreenMixin extends Screen {
 
     @Unique
     private void serverlens$renderServerIcon(PoseStack poseStack, int baseX, int baseY, int iconSize) {
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.setShaderTexture(0, serverlens$serverIcon != null ? SERVERLENS$DYNAMIC_ICON_ID : SERVERLENS$DEFAULT_ICON);
+        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
+        Minecraft.getInstance().getTextureManager().bind(serverlens$serverIcon != null ? SERVERLENS$DYNAMIC_ICON_ID : SERVERLENS$DEFAULT_ICON);
         RenderSystem.enableBlend();
         GuiComponent.blit(poseStack, baseX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, iconSize, iconSize, iconSize, iconSize);
         RenderSystem.disableBlend();
@@ -473,7 +479,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
         if (serverlens$cachedMotdWidth != motdWidth) {
             serverlens$cachedMotdWidth = motdWidth;
             serverlens$cachedMotdLines = serverlens$motdText.getString().isEmpty()
-                    ? List.of()
+                    ? Collections.emptyList()
                     : font.split(serverlens$motdText, motdWidth);
         }
 
@@ -502,7 +508,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private boolean serverlens$hasVisiblePlayerCount() {
         return (serverlens$serverState == PingState.SUCCESSFUL || serverlens$serverState == PingState.INCOMPATIBLE)
-                && !serverlens$playerCount.isBlank()
+                && !serverlens$playerCount.trim().isEmpty()
                 && serverlens$playerCount.contains(SERVERLENS$PLAYER_COUNT_SEPARATOR);
     }
 
@@ -510,8 +516,8 @@ public abstract class DirectConnectScreenMixin extends Screen {
     private void serverlens$renderPing(PoseStack poseStack, int baseX, int rowWidth, int baseY) {
         ResourceLocation pingTexture = serverlens$getPingTexture();
         int pingX = baseX + rowWidth - SERVERLENS$PING_X_OFFSET;
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.setShaderTexture(0, pingTexture);
+        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
+        Minecraft.getInstance().getTextureManager().bind(pingTexture);
         RenderSystem.enableBlend();
         GuiComponent.blit(poseStack, pingX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT);
         RenderSystem.disableBlend();
