@@ -16,8 +16,8 @@
 
 package org.normik.serverlens.mixin;
 
+import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.platform.NativeImage;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiComponent;
@@ -464,11 +464,11 @@ public abstract class DirectConnectScreenMixin extends Screen {
 
     @Unique
     private void serverlens$renderServerIcon(int baseX, int baseY, int iconSize) {
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
+        GlStateManager.color4f(1.0F, 1.0F, 1.0F, 1.0F);
         Minecraft.getInstance().getTextureManager().bind(serverlens$serverIconId != null ? serverlens$serverIconId : SERVERLENS$DEFAULT_ICON);
-        RenderSystem.enableBlend();
+        GlStateManager.enableBlend();
         GuiComponent.blit(baseX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, iconSize, iconSize, iconSize, iconSize);
-        RenderSystem.disableBlend();
+        GlStateManager.disableBlend();
     }
 
     @Unique
@@ -522,11 +522,11 @@ public abstract class DirectConnectScreenMixin extends Screen {
     private void serverlens$renderPing(int baseX, int rowWidth, int baseY) {
         ResourceLocation pingTexture = serverlens$getPingTexture();
         int pingX = baseX + rowWidth - SERVERLENS$PING_X_OFFSET;
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
+        GlStateManager.color4f(1.0F, 1.0F, 1.0F, 1.0F);
         Minecraft.getInstance().getTextureManager().bind(pingTexture);
-        RenderSystem.enableBlend();
+        GlStateManager.enableBlend();
         GuiComponent.blit(pingX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT);
-        RenderSystem.disableBlend();
+        GlStateManager.disableBlend();
 
         serverlens$renderPlayerCount(pingX, baseY);
     }
