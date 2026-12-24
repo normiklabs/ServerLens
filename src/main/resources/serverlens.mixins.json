@@ -1,7 +1,7 @@
 {
   "required": true,
   "package": "org.normik.serverlens.mixin",
-  "compatibilityLevel": "JAVA_17",
+  "compatibilityLevel": "JAVA_16",
   "client": [
     "DirectConnectScreenMixin"
   ],
