@@ -17,24 +17,25 @@
 package org.normik.serverlens.mixin;
 
 import com.mojang.blaze3d.platform.NativeImage;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiComponent;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.DirectJoinServerScreen;
-import net.minecraft.client.gui.screens.FaviconTexture;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
-import org.normik.serverlens.ServerLens;
 import org.normik.serverlens.ServerDataUpdater;
 import org.normik.serverlens.ServerDataUpdater.PingState;
+import org.normik.serverlens.ServerLens;
 import org.normik.serverlens.logic.DirectConnectLogic;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,6 +48,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
@@ -63,9 +65,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private static final String SERVERLENS$SERVER_LIST_TEXTURE_PATH = "textures/gui/serverlist/";
     @Unique
-    private static final String SERVERLENS$DIRECT_CONNECT_ICON_ID = "directconnectmotd";
-    @Unique
-    private static final String SERVERLENS$ICON_ID_SEPARATOR = ":";
+    private static final ResourceLocation SERVERLENS$DYNAMIC_ICON_ID = new ResourceLocation(SERVERLENS$MOD_ID, "dynamic/direct_connect_icon");
     @Unique
     private static final String SERVERLENS$PLAYER_COUNT_SEPARATOR = "/";
     @Unique
@@ -114,6 +114,8 @@ public abstract class DirectConnectScreenMixin extends Screen {
     private static final int SERVERLENS$JOIN_BUTTON_Y_OFFSET = 108;
     @Unique
     private static final int SERVERLENS$ICON_SIZE = 32;
+    @Unique
+    private static final int SERVERLENS$FAVICON_DIMENSION = 64;
     @Unique
     private static final int SERVERLENS$TEXT_ICON_GAP = 3;
     @Unique
@@ -174,8 +176,6 @@ public abstract class DirectConnectScreenMixin extends Screen {
     private static final long SERVERLENS$UNKNOWN_PING = -1L;
     @Unique
     private static final long SERVERLENS$MIN_KNOWN_PING = 0L;
-    @Unique
-    private static final boolean SERVERLENS$TEXT_SHADOW = true;
 
     @Shadow
     private Button selectButton;
@@ -197,11 +197,10 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private PingState serverlens$serverState = PingState.INITIAL;
     @Unique
-    private FaviconTexture serverlens$serverIcon;
+    private DynamicTexture serverlens$serverIcon;
     @Unique
     private byte[] serverlens$lastFavicon;
 
-    // Cached render layout to avoid per-frame string splitting and component allocation.
     @Unique
     private int serverlens$cachedNameWidth = -1;
     @Unique
@@ -321,11 +320,15 @@ public abstract class DirectConnectScreenMixin extends Screen {
         serverlens$lastFavicon = Arrays.copyOf(faviconBytes, faviconBytes.length);
 
         try {
+            NativeImage image = NativeImage.read(new ByteArrayInputStream(faviconBytes));
+            if (image.getWidth() != SERVERLENS$FAVICON_DIMENSION || image.getHeight() != SERVERLENS$FAVICON_DIMENSION) {
+                image.close();
+                serverlens$clearServerIcon();
+                return;
+            }
             serverlens$clearServerIcon();
-
-            String idSource = SERVERLENS$DIRECT_CONNECT_ICON_ID + SERVERLENS$ICON_ID_SEPARATOR + serverlens$lastAddress;
-            serverlens$serverIcon = FaviconTexture.forServer(client.getTextureManager(), idSource);
-            serverlens$serverIcon.upload(NativeImage.read(faviconBytes));
+            serverlens$serverIcon = new DynamicTexture(image);
+            client.getTextureManager().register(SERVERLENS$DYNAMIC_ICON_ID, serverlens$serverIcon);
         } catch (IOException | RuntimeException e) {
             serverlens$clearServerIcon();
             if (ServerLens.isDebugMode()) {
@@ -335,7 +338,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
     }
 
     @Inject(method = "render", at = @At("TAIL"))
-    private void serverlens$renderExtras(GuiGraphics graphics, int mouseX, int mouseY, float a, CallbackInfo ci) {
+    private void serverlens$renderExtras(PoseStack poseStack, int mouseX, int mouseY, float a, CallbackInfo ci) {
         serverlens$updateAddressPreview(false);
         if (serverlens$serverState == PingState.INITIAL) {
             return;
@@ -356,9 +359,9 @@ public abstract class DirectConnectScreenMixin extends Screen {
         int textWidth = rowWidth - (textX - baseX) - SERVERLENS$TEXT_WIDTH_PADDING;
         int nameWidth = serverlens$getNameWidth(baseX, rowWidth, textX);
 
-        serverlens$renderServerIcon(graphics, baseX, baseY, iconSize);
-        serverlens$renderServerText(graphics, textX, baseY, nameWidth, textWidth, availableHeight);
-        serverlens$renderPing(graphics, baseX, rowWidth, baseY);
+        serverlens$renderServerIcon(poseStack, baseX, baseY, iconSize);
+        serverlens$renderServerText(poseStack, textX, baseY, nameWidth, textWidth, availableHeight);
+        serverlens$renderPing(poseStack, baseX, rowWidth, baseY);
     }
 
     @Unique
@@ -380,11 +383,9 @@ public abstract class DirectConnectScreenMixin extends Screen {
             return;
         }
 
-        // Detect clipboard paste (multi-character jump) so pasted server IPs ping immediately with 0ms debounce.
         boolean pasted = address.length() - serverlens$lastAddress.length() > 1;
         serverlens$lastAddress = address;
 
-        // Stale-while-revalidate: render recent cached result in 0ms and refresh silently in the background.
         Optional<DirectConnectLogic.PingResult> cached = ServerLens.getCachedResult(address);
         if (cached.isPresent()) {
             DirectConnectLogic.PingResult hit = cached.get();
@@ -449,22 +450,22 @@ public abstract class DirectConnectScreenMixin extends Screen {
     }
 
     @Unique
-    private void serverlens$renderServerIcon(GuiGraphics graphics, int baseX, int baseY, int iconSize) {
-        if (serverlens$serverIcon != null) {
-            graphics.blit(serverlens$serverIcon.textureLocation(), baseX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, iconSize, iconSize, iconSize, iconSize);
-        } else {
-            graphics.blit(SERVERLENS$DEFAULT_ICON, baseX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, iconSize, iconSize, iconSize, iconSize);
-        }
+    private void serverlens$renderServerIcon(PoseStack poseStack, int baseX, int baseY, int iconSize) {
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.setShaderTexture(0, serverlens$serverIcon != null ? SERVERLENS$DYNAMIC_ICON_ID : SERVERLENS$DEFAULT_ICON);
+        RenderSystem.enableBlend();
+        GuiComponent.blit(poseStack, baseX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, iconSize, iconSize, iconSize, iconSize);
+        RenderSystem.disableBlend();
     }
 
     @Unique
-    private void serverlens$renderServerText(GuiGraphics graphics, int textX, int baseY, int nameWidth, int textWidth, int availableHeight) {
+    private void serverlens$renderServerText(PoseStack poseStack, int textX, int baseY, int nameWidth, int textWidth, int availableHeight) {
         Font font = this.font;
         if (serverlens$cachedNameWidth != nameWidth) {
             serverlens$cachedNameWidth = nameWidth;
             serverlens$cachedNameComponent = Component.literal(font.plainSubstrByWidth(serverlens$serverName, nameWidth));
         }
-        graphics.drawString(font, serverlens$cachedNameComponent, textX, baseY + 1, SERVERLENS$COLOR_WHITE, SERVERLENS$TEXT_SHADOW);
+        font.drawShadow(poseStack, serverlens$cachedNameComponent, textX, baseY + 1, SERVERLENS$COLOR_WHITE);
 
         int motdWidth = Math.max(textWidth, font.lineHeight);
         if (serverlens$cachedMotdWidth != motdWidth) {
@@ -478,7 +479,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
             int motdY = baseY + SERVERLENS$MOTD_Y_OFFSET;
             int maxLines = serverlens$clamp((availableHeight - SERVERLENS$MOTD_Y_OFFSET) / font.lineHeight, 0, SERVERLENS$MAX_MOTD_LINES);
             for (int lineIndex = 0; lineIndex < maxLines && lineIndex < serverlens$cachedMotdLines.size(); lineIndex++) {
-                graphics.drawString(font, serverlens$cachedMotdLines.get(lineIndex), textX, motdY, SERVERLENS$COLOR_MOTD, SERVERLENS$TEXT_SHADOW);
+                font.drawShadow(poseStack, serverlens$cachedMotdLines.get(lineIndex), textX, motdY, SERVERLENS$COLOR_MOTD);
                 motdY += font.lineHeight;
             }
         }
@@ -504,23 +505,27 @@ public abstract class DirectConnectScreenMixin extends Screen {
     }
 
     @Unique
-    private void serverlens$renderPing(GuiGraphics graphics, int baseX, int rowWidth, int baseY) {
+    private void serverlens$renderPing(PoseStack poseStack, int baseX, int rowWidth, int baseY) {
         ResourceLocation pingTexture = serverlens$getPingTexture();
         int pingX = baseX + rowWidth - SERVERLENS$PING_X_OFFSET;
-        graphics.blit(pingTexture, pingX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT);
+        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.setShaderTexture(0, pingTexture);
+        RenderSystem.enableBlend();
+        GuiComponent.blit(poseStack, pingX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT);
+        RenderSystem.disableBlend();
 
-        serverlens$renderPlayerCount(graphics, pingX, baseY);
+        serverlens$renderPlayerCount(poseStack, pingX, baseY);
     }
 
     @Unique
-    private void serverlens$renderPlayerCount(GuiGraphics graphics, int pingX, int baseY) {
+    private void serverlens$renderPlayerCount(PoseStack poseStack, int pingX, int baseY) {
         if (serverlens$cachedPlayersComponent != null && serverlens$cachedMaxPlayersComponent != null) {
             Font font = this.font;
             int playerTextX = pingX - serverlens$cachedTotalPlayerCountWidth;
 
-            graphics.drawString(font, serverlens$cachedPlayersComponent, playerTextX, baseY, SERVERLENS$COLOR_PLAYER_COUNT, SERVERLENS$TEXT_SHADOW);
-            graphics.drawString(font, SERVERLENS$SLASH_COMPONENT, playerTextX + serverlens$cachedPlayersWidth, baseY, SERVERLENS$COLOR_PLAYER_COUNT_SLASH, SERVERLENS$TEXT_SHADOW);
-            graphics.drawString(font, serverlens$cachedMaxPlayersComponent, playerTextX + serverlens$cachedPlayersWidth + serverlens$cachedSlashWidth, baseY, SERVERLENS$COLOR_PLAYER_COUNT, SERVERLENS$TEXT_SHADOW);
+            font.drawShadow(poseStack, serverlens$cachedPlayersComponent, playerTextX, baseY, SERVERLENS$COLOR_PLAYER_COUNT);
+            font.drawShadow(poseStack, SERVERLENS$SLASH_COMPONENT, playerTextX + serverlens$cachedPlayersWidth, baseY, SERVERLENS$COLOR_PLAYER_COUNT_SLASH);
+            font.drawShadow(poseStack, serverlens$cachedMaxPlayersComponent, playerTextX + serverlens$cachedPlayersWidth + serverlens$cachedSlashWidth, baseY, SERVERLENS$COLOR_PLAYER_COUNT);
         }
     }
 
@@ -568,6 +573,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private void serverlens$clearServerIcon() {
         if (serverlens$serverIcon != null) {
+            Minecraft.getInstance().getTextureManager().release(SERVERLENS$DYNAMIC_ICON_ID);
             serverlens$serverIcon.close();
             serverlens$serverIcon = null;
         }
