@@ -31,6 +31,8 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextComponent;
+import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import org.normik.serverlens.ServerDataUpdater;
@@ -69,9 +71,9 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private static final String SERVERLENS$PLAYER_COUNT_SEPARATOR = "/";
     @Unique
-    private static final Component SERVERLENS$SLASH_COMPONENT = Component.literal(SERVERLENS$PLAYER_COUNT_SEPARATOR);
+    private static final Component SERVERLENS$SLASH_COMPONENT = new TextComponent(SERVERLENS$PLAYER_COUNT_SEPARATOR);
     @Unique
-    private static final Component SERVERLENS$PINGING_COMPONENT = Component.translatable("multiplayer.status.pinging");
+    private static final Component SERVERLENS$PINGING_COMPONENT = new TranslatableComponent("multiplayer.status.pinging");
 
     @Unique
     private static final ResourceLocation[] SERVERLENS$PING_TEXTURES = {
@@ -189,7 +191,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private String serverlens$serverName = "";
     @Unique
-    private Component serverlens$motdText = Component.empty();
+    private Component serverlens$motdText = TextComponent.EMPTY;
     @Unique
     private String serverlens$playerCount = "";
     @Unique
@@ -204,7 +206,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private int serverlens$cachedNameWidth = -1;
     @Unique
-    private Component serverlens$cachedNameComponent = Component.empty();
+    private Component serverlens$cachedNameComponent = TextComponent.EMPTY;
     @Unique
     private int serverlens$cachedMotdWidth = -1;
     @Unique
@@ -279,7 +281,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
 
     public void serverlensUpdater$updateServerData(String name, Component motd, String players, long ping, PingState state) {
         String normalizedName = name != null ? name : "";
-        Component normalizedMotd = motd != null ? motd : Component.empty();
+        Component normalizedMotd = motd != null ? motd : TextComponent.EMPTY;
         String normalizedPlayers = players != null ? players : "";
         PingState normalizedState = state != null ? state : PingState.INITIAL;
 
@@ -404,12 +406,12 @@ public abstract class DirectConnectScreenMixin extends Screen {
     private void serverlens$resetPreview() {
         serverlens$lastAddress = "";
         serverlens$serverName = "";
-        serverlens$motdText = Component.empty();
+        serverlens$motdText = TextComponent.EMPTY;
         serverlens$playerCount = "";
         serverlens$pingValue = SERVERLENS$UNKNOWN_PING;
         serverlens$serverState = PingState.INITIAL;
         serverlens$cachedNameWidth = -1;
-        serverlens$cachedNameComponent = Component.empty();
+        serverlens$cachedNameComponent = TextComponent.EMPTY;
         serverlens$cachedMotdWidth = -1;
         serverlens$cachedMotdLines = List.of();
         serverlens$cachedPlayersComponent = null;
@@ -441,8 +443,8 @@ public abstract class DirectConnectScreenMixin extends Screen {
         String players = serverlens$playerCount.substring(0, slashIdx);
         String maxPlayers = serverlens$playerCount.substring(slashIdx + 1);
         Font font = this.font;
-        serverlens$cachedPlayersComponent = Component.literal(players);
-        serverlens$cachedMaxPlayersComponent = Component.literal(maxPlayers);
+        serverlens$cachedPlayersComponent = new TextComponent(players);
+        serverlens$cachedMaxPlayersComponent = new TextComponent(maxPlayers);
         serverlens$cachedPlayersWidth = font.width(players);
         serverlens$cachedSlashWidth = font.width(SERVERLENS$PLAYER_COUNT_SEPARATOR);
         int maxPlayersWidth = font.width(maxPlayers);
@@ -463,7 +465,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
         Font font = this.font;
         if (serverlens$cachedNameWidth != nameWidth) {
             serverlens$cachedNameWidth = nameWidth;
-            serverlens$cachedNameComponent = Component.literal(font.plainSubstrByWidth(serverlens$serverName, nameWidth));
+            serverlens$cachedNameComponent = new TextComponent(font.plainSubstrByWidth(serverlens$serverName, nameWidth));
         }
         font.drawShadow(poseStack, serverlens$cachedNameComponent, textX, baseY + 1, SERVERLENS$COLOR_WHITE);
 

@@ -46,6 +46,8 @@ import net.minecraft.network.PacketEncoder;
 import net.minecraft.network.Varint21FrameDecoder;
 import net.minecraft.network.Varint21LengthFieldPrepender;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.TextComponent;
+import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.handshake.ClientIntentionPacket;
 import net.minecraft.network.protocol.status.ClientStatusPacketListener;
@@ -99,11 +101,11 @@ public final class DirectConnectLogic {
     private static final int ERROR_COLOR = 0xFFFF0000;
     private static final String PLAYER_COUNT_SEPARATOR = "/";
 
-    private static final Component CANNOT_RESOLVE_MESSAGE = Component.translatable("multiplayer.status.cannot_resolve").withStyle(style -> style.withColor(ERROR_COLOR));
-    private static final Component CANNOT_CONNECT_MESSAGE = Component.translatable("multiplayer.status.cannot_connect").withStyle(style -> style.withColor(ERROR_COLOR));
-    private static final Component FINISHED_MESSAGE = Component.translatable("multiplayer.status.finished");
-    private static final Component CANCELLED_MESSAGE = Component.translatable("multiplayer.status.cancelled");
-    private static final Component UNREQUESTED_MESSAGE = Component.translatable("multiplayer.status.unrequested");
+    private static final Component CANNOT_RESOLVE_MESSAGE = new TranslatableComponent("multiplayer.status.cannot_resolve").withStyle(style -> style.withColor(ERROR_COLOR));
+    private static final Component CANNOT_CONNECT_MESSAGE = new TranslatableComponent("multiplayer.status.cannot_connect").withStyle(style -> style.withColor(ERROR_COLOR));
+    private static final Component FINISHED_MESSAGE = new TranslatableComponent("multiplayer.status.finished");
+    private static final Component CANCELLED_MESSAGE = new TranslatableComponent("multiplayer.status.cancelled");
+    private static final Component UNREQUESTED_MESSAGE = new TranslatableComponent("multiplayer.status.unrequested");
 
     private static final Function<ServerAddress, List<InetSocketAddress>> CACHED_MULTI_RESOLVER = DirectConnectLogic::resolveAllWithCache;
     private static final ConcurrentHashMap<String, CachedAddresses> DNS_CACHE = new ConcurrentHashMap<>();
@@ -439,7 +441,7 @@ public final class DirectConnectLogic {
     }
 
     private static Component sanitizeDescription(Component description) {
-        return description != null ? description : Component.empty();
+        return description != null ? description : TextComponent.EMPTY;
     }
 
     private static byte[] decodeFavicon(String favicon) {
@@ -460,7 +462,7 @@ public final class DirectConnectLogic {
                 "",
                 UNKNOWN_PING,
                 PingState.UNREACHABLE,
-                Component.empty(),
+                TextComponent.EMPTY,
                 null,
                 true
         );
@@ -706,8 +708,8 @@ public final class DirectConnectLogic {
 
                     ServerStatus.Version version = status.getVersion();
                     Component versionName = version != null && version.getName() != null
-                            ? Component.literal(version.getName())
-                            : Component.translatable("multiplayer.status.old");
+                            ? new TextComponent(version.getName())
+                            : new TranslatableComponent("multiplayer.status.old");
                     int protocol = version != null ? version.getProtocol() : 0;
                     PingState state = protocol == expectedProtocolVersion
                             ? PingState.SUCCESSFUL
