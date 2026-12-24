@@ -18,7 +18,6 @@ package org.normik.serverlens.mixin;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiComponent;
@@ -30,7 +29,6 @@ import net.minecraft.client.gui.screens.DirectJoinServerScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.TextComponent;
 import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.resources.ResourceLocation;
@@ -67,11 +65,11 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private static final String SERVERLENS$SERVER_LIST_TEXTURE_PATH = "textures/gui/serverlist/";
     @Unique
-    private static final ResourceLocation SERVERLENS$DYNAMIC_ICON_ID = new ResourceLocation(SERVERLENS$MOD_ID, "dynamic/direct_connect_icon");
+    private static final String SERVERLENS$DYNAMIC_ICON_PREFIX = "serverlens_direct_connect_icon";
     @Unique
     private static final String SERVERLENS$PLAYER_COUNT_SEPARATOR = "/";
     @Unique
-    private static final Component SERVERLENS$SLASH_COMPONENT = new TextComponent(SERVERLENS$PLAYER_COUNT_SEPARATOR);
+    private static final Component SERVERLENS$EMPTY_COMPONENT = new TextComponent("");
     @Unique
     private static final Component SERVERLENS$PINGING_COMPONENT = new TranslatableComponent("multiplayer.status.pinging");
 
@@ -191,7 +189,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private String serverlens$serverName = "";
     @Unique
-    private Component serverlens$motdText = TextComponent.EMPTY;
+    private Component serverlens$motdText = SERVERLENS$EMPTY_COMPONENT;
     @Unique
     private String serverlens$playerCount = "";
     @Unique
@@ -201,20 +199,22 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private DynamicTexture serverlens$serverIcon;
     @Unique
+    private ResourceLocation serverlens$serverIconId;
+    @Unique
     private byte[] serverlens$lastFavicon;
 
     @Unique
     private int serverlens$cachedNameWidth = -1;
     @Unique
-    private Component serverlens$cachedNameComponent = TextComponent.EMPTY;
+    private String serverlens$cachedNameText = "";
     @Unique
     private int serverlens$cachedMotdWidth = -1;
     @Unique
-    private List<FormattedText> serverlens$cachedMotdLines = Collections.emptyList();
+    private List<String> serverlens$cachedMotdLines = Collections.emptyList();
     @Unique
-    private Component serverlens$cachedPlayersComponent;
+    private String serverlens$cachedPlayersText;
     @Unique
-    private Component serverlens$cachedMaxPlayersComponent;
+    private String serverlens$cachedMaxPlayersText;
     @Unique
     private int serverlens$cachedPlayersWidth;
     @Unique
@@ -236,12 +236,17 @@ public abstract class DirectConnectScreenMixin extends Screen {
     }
 
     @Unique
+    private static int serverlens$widgetHeight(AbstractWidget widget) {
+        return ((AbstractWidgetAccessor) widget).serverlens$getHeight();
+    }
+
+    @Unique
     private void serverlens$adjustButtonLayout() {
         if (ipEdit == null || selectButton == null || this.font == null) {
             return;
         }
 
-        int editorBottom = ipEdit.y + ipEdit.getHeight();
+        int editorBottom = ipEdit.y + serverlens$widgetHeight(ipEdit);
         int desiredPreviewHeight = Math.max(
                 SERVERLENS$ICON_SIZE,
                 SERVERLENS$MOTD_Y_OFFSET + SERVERLENS$MAX_MOTD_LINES * this.font.lineHeight
@@ -253,12 +258,12 @@ public abstract class DirectConnectScreenMixin extends Screen {
             return;
         }
 
-        int lowestBottom = defaultButtonTop + selectButton.getHeight();
+        int lowestBottom = defaultButtonTop + serverlens$widgetHeight(selectButton);
         for (GuiEventListener child : this.children()) {
             if (child instanceof AbstractWidget) {
                 AbstractWidget widget = (AbstractWidget) child;
                 if (widget != ipEdit && widget.y >= defaultButtonTop) {
-                    lowestBottom = Math.max(lowestBottom, widget.y + widget.getHeight());
+                    lowestBottom = Math.max(lowestBottom, widget.y + serverlens$widgetHeight(widget));
                 }
             }
         }
@@ -287,7 +292,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
 
     public void serverlensUpdater$updateServerData(String name, Component motd, String players, long ping, PingState state) {
         String normalizedName = name != null ? name : "";
-        Component normalizedMotd = motd != null ? motd : TextComponent.EMPTY;
+        Component normalizedMotd = motd != null ? motd : SERVERLENS$EMPTY_COMPONENT;
         String normalizedPlayers = players != null ? players : "";
         PingState normalizedState = state != null ? state : PingState.INITIAL;
 
@@ -336,7 +341,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
             }
             serverlens$clearServerIcon();
             serverlens$serverIcon = new DynamicTexture(image);
-            client.getTextureManager().register(SERVERLENS$DYNAMIC_ICON_ID, serverlens$serverIcon);
+            serverlens$serverIconId = client.getTextureManager().register(SERVERLENS$DYNAMIC_ICON_PREFIX, serverlens$serverIcon);
         } catch (IOException | RuntimeException e) {
             serverlens$clearServerIcon();
             if (ServerLens.isDebugMode()) {
@@ -346,7 +351,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
     }
 
     @Inject(method = "render", at = @At("TAIL"))
-    private void serverlens$renderExtras(PoseStack poseStack, int mouseX, int mouseY, float a, CallbackInfo ci) {
+    private void serverlens$renderExtras(int mouseX, int mouseY, float a, CallbackInfo ci) {
         serverlens$updateAddressPreview(false);
         if (serverlens$serverState == PingState.INITIAL) {
             return;
@@ -354,7 +359,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
 
         int rowWidth = serverlens$clamp(this.width - SERVERLENS$SIDE_PADDING * 2, SERVERLENS$MIN_ROW_WIDTH, SERVERLENS$MAX_ROW_WIDTH);
         int baseX = (this.width - rowWidth) / 2;
-        int editorBottom = ipEdit != null ? ipEdit.y + ipEdit.getHeight() : this.height / 2 + SERVERLENS$FALLBACK_PREVIEW_Y_OFFSET;
+        int editorBottom = ipEdit != null ? ipEdit.y + serverlens$widgetHeight(ipEdit) : this.height / 2 + SERVERLENS$FALLBACK_PREVIEW_Y_OFFSET;
         int buttonTop = selectButton != null ? selectButton.y : this.height / 4 + SERVERLENS$JOIN_BUTTON_Y_OFFSET;
         int availableHeight = buttonTop - editorBottom - SERVERLENS$PREVIEW_TOP_PADDING - SERVERLENS$PREVIEW_BOTTOM_PADDING;
         if (availableHeight < this.font.lineHeight) {
@@ -367,9 +372,9 @@ public abstract class DirectConnectScreenMixin extends Screen {
         int textWidth = rowWidth - (textX - baseX) - SERVERLENS$TEXT_WIDTH_PADDING;
         int nameWidth = serverlens$getNameWidth(baseX, rowWidth, textX);
 
-        serverlens$renderServerIcon(poseStack, baseX, baseY, iconSize);
-        serverlens$renderServerText(poseStack, textX, baseY, nameWidth, textWidth, availableHeight);
-        serverlens$renderPing(poseStack, baseX, rowWidth, baseY);
+        serverlens$renderServerIcon(baseX, baseY, iconSize);
+        serverlens$renderServerText(textX, baseY, nameWidth, textWidth, availableHeight);
+        serverlens$renderPing(baseX, rowWidth, baseY);
     }
 
     @Unique
@@ -412,16 +417,16 @@ public abstract class DirectConnectScreenMixin extends Screen {
     private void serverlens$resetPreview() {
         serverlens$lastAddress = "";
         serverlens$serverName = "";
-        serverlens$motdText = TextComponent.EMPTY;
+        serverlens$motdText = SERVERLENS$EMPTY_COMPONENT;
         serverlens$playerCount = "";
         serverlens$pingValue = SERVERLENS$UNKNOWN_PING;
         serverlens$serverState = PingState.INITIAL;
         serverlens$cachedNameWidth = -1;
-        serverlens$cachedNameComponent = TextComponent.EMPTY;
+        serverlens$cachedNameText = "";
         serverlens$cachedMotdWidth = -1;
         serverlens$cachedMotdLines = Collections.emptyList();
-        serverlens$cachedPlayersComponent = null;
-        serverlens$cachedMaxPlayersComponent = null;
+        serverlens$cachedPlayersText = null;
+        serverlens$cachedMaxPlayersText = null;
         serverlens$cachedPlayersWidth = 0;
         serverlens$cachedSlashWidth = 0;
         serverlens$cachedTotalPlayerCountWidth = 0;
@@ -431,8 +436,8 @@ public abstract class DirectConnectScreenMixin extends Screen {
 
     @Unique
     private void serverlens$rebuildPlayerCountCache() {
-        serverlens$cachedPlayersComponent = null;
-        serverlens$cachedMaxPlayersComponent = null;
+        serverlens$cachedPlayersText = null;
+        serverlens$cachedMaxPlayersText = null;
         serverlens$cachedPlayersWidth = 0;
         serverlens$cachedSlashWidth = 0;
         serverlens$cachedTotalPlayerCountWidth = 0;
@@ -449,8 +454,8 @@ public abstract class DirectConnectScreenMixin extends Screen {
         String players = serverlens$playerCount.substring(0, slashIdx);
         String maxPlayers = serverlens$playerCount.substring(slashIdx + 1);
         Font font = this.font;
-        serverlens$cachedPlayersComponent = new TextComponent(players);
-        serverlens$cachedMaxPlayersComponent = new TextComponent(maxPlayers);
+        serverlens$cachedPlayersText = players;
+        serverlens$cachedMaxPlayersText = maxPlayers;
         serverlens$cachedPlayersWidth = font.width(players);
         serverlens$cachedSlashWidth = font.width(SERVERLENS$PLAYER_COUNT_SEPARATOR);
         int maxPlayersWidth = font.width(maxPlayers);
@@ -458,36 +463,37 @@ public abstract class DirectConnectScreenMixin extends Screen {
     }
 
     @Unique
-    private void serverlens$renderServerIcon(PoseStack poseStack, int baseX, int baseY, int iconSize) {
+    private void serverlens$renderServerIcon(int baseX, int baseY, int iconSize) {
         RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-        Minecraft.getInstance().getTextureManager().bind(serverlens$serverIcon != null ? SERVERLENS$DYNAMIC_ICON_ID : SERVERLENS$DEFAULT_ICON);
+        Minecraft.getInstance().getTextureManager().bind(serverlens$serverIconId != null ? serverlens$serverIconId : SERVERLENS$DEFAULT_ICON);
         RenderSystem.enableBlend();
-        GuiComponent.blit(poseStack, baseX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, iconSize, iconSize, iconSize, iconSize);
+        GuiComponent.blit(baseX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, iconSize, iconSize, iconSize, iconSize);
         RenderSystem.disableBlend();
     }
 
     @Unique
-    private void serverlens$renderServerText(PoseStack poseStack, int textX, int baseY, int nameWidth, int textWidth, int availableHeight) {
+    private void serverlens$renderServerText(int textX, int baseY, int nameWidth, int textWidth, int availableHeight) {
         Font font = this.font;
         if (serverlens$cachedNameWidth != nameWidth) {
             serverlens$cachedNameWidth = nameWidth;
-            serverlens$cachedNameComponent = new TextComponent(font.plainSubstrByWidth(serverlens$serverName, nameWidth));
+            serverlens$cachedNameText = font.substrByWidth(serverlens$serverName, nameWidth);
         }
-        font.drawShadow(poseStack, serverlens$cachedNameComponent, textX, baseY + 1, SERVERLENS$COLOR_WHITE);
+        font.drawShadow(serverlens$cachedNameText, textX, baseY + 1, SERVERLENS$COLOR_WHITE);
 
         int motdWidth = Math.max(textWidth, font.lineHeight);
         if (serverlens$cachedMotdWidth != motdWidth) {
             serverlens$cachedMotdWidth = motdWidth;
-            serverlens$cachedMotdLines = serverlens$motdText.getString().isEmpty()
+            String coloredMotd = serverlens$motdText.getColoredString();
+            serverlens$cachedMotdLines = coloredMotd.isEmpty()
                     ? Collections.emptyList()
-                    : font.split(serverlens$motdText, motdWidth);
+                    : font.split(coloredMotd, motdWidth);
         }
 
         if (!serverlens$cachedMotdLines.isEmpty()) {
             int motdY = baseY + SERVERLENS$MOTD_Y_OFFSET;
             int maxLines = serverlens$clamp((availableHeight - SERVERLENS$MOTD_Y_OFFSET) / font.lineHeight, 0, SERVERLENS$MAX_MOTD_LINES);
             for (int lineIndex = 0; lineIndex < maxLines && lineIndex < serverlens$cachedMotdLines.size(); lineIndex++) {
-                font.drawShadow(poseStack, serverlens$cachedMotdLines.get(lineIndex), textX, motdY, SERVERLENS$COLOR_MOTD);
+                font.drawShadow(serverlens$cachedMotdLines.get(lineIndex), textX, motdY, SERVERLENS$COLOR_MOTD);
                 motdY += font.lineHeight;
             }
         }
@@ -513,27 +519,27 @@ public abstract class DirectConnectScreenMixin extends Screen {
     }
 
     @Unique
-    private void serverlens$renderPing(PoseStack poseStack, int baseX, int rowWidth, int baseY) {
+    private void serverlens$renderPing(int baseX, int rowWidth, int baseY) {
         ResourceLocation pingTexture = serverlens$getPingTexture();
         int pingX = baseX + rowWidth - SERVERLENS$PING_X_OFFSET;
         RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
         Minecraft.getInstance().getTextureManager().bind(pingTexture);
         RenderSystem.enableBlend();
-        GuiComponent.blit(poseStack, pingX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT);
+        GuiComponent.blit(pingX, baseY, SERVERLENS$TEXTURE_U, SERVERLENS$TEXTURE_V, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT, SERVERLENS$PING_WIDTH, SERVERLENS$PING_HEIGHT);
         RenderSystem.disableBlend();
 
-        serverlens$renderPlayerCount(poseStack, pingX, baseY);
+        serverlens$renderPlayerCount(pingX, baseY);
     }
 
     @Unique
-    private void serverlens$renderPlayerCount(PoseStack poseStack, int pingX, int baseY) {
-        if (serverlens$cachedPlayersComponent != null && serverlens$cachedMaxPlayersComponent != null) {
+    private void serverlens$renderPlayerCount(int pingX, int baseY) {
+        if (serverlens$cachedPlayersText != null && serverlens$cachedMaxPlayersText != null) {
             Font font = this.font;
             int playerTextX = pingX - serverlens$cachedTotalPlayerCountWidth;
 
-            font.drawShadow(poseStack, serverlens$cachedPlayersComponent, playerTextX, baseY, SERVERLENS$COLOR_PLAYER_COUNT);
-            font.drawShadow(poseStack, SERVERLENS$SLASH_COMPONENT, playerTextX + serverlens$cachedPlayersWidth, baseY, SERVERLENS$COLOR_PLAYER_COUNT_SLASH);
-            font.drawShadow(poseStack, serverlens$cachedMaxPlayersComponent, playerTextX + serverlens$cachedPlayersWidth + serverlens$cachedSlashWidth, baseY, SERVERLENS$COLOR_PLAYER_COUNT);
+            font.drawShadow(serverlens$cachedPlayersText, playerTextX, baseY, SERVERLENS$COLOR_PLAYER_COUNT);
+            font.drawShadow(SERVERLENS$PLAYER_COUNT_SEPARATOR, playerTextX + serverlens$cachedPlayersWidth, baseY, SERVERLENS$COLOR_PLAYER_COUNT_SLASH);
+            font.drawShadow(serverlens$cachedMaxPlayersText, playerTextX + serverlens$cachedPlayersWidth + serverlens$cachedSlashWidth, baseY, SERVERLENS$COLOR_PLAYER_COUNT);
         }
     }
 
@@ -580,8 +586,11 @@ public abstract class DirectConnectScreenMixin extends Screen {
 
     @Unique
     private void serverlens$clearServerIcon() {
+        if (serverlens$serverIconId != null) {
+            Minecraft.getInstance().getTextureManager().release(serverlens$serverIconId);
+            serverlens$serverIconId = null;
+        }
         if (serverlens$serverIcon != null) {
-            Minecraft.getInstance().getTextureManager().release(SERVERLENS$DYNAMIC_ICON_ID);
             serverlens$serverIcon.close();
             serverlens$serverIcon = null;
         }

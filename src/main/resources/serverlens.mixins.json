@@ -3,6 +3,7 @@
   "package": "org.normik.serverlens.mixin",
   "compatibilityLevel": "JAVA_8",
   "client": [
+    "AbstractWidgetAccessor",
     "DirectConnectScreenMixin",
     "MinecraftMixin"
   ],

@@ -20,7 +20,7 @@
   ],
   "depends": {
     "fabricloader": ">=0.14.21",
-    "minecraft": ">=1.16 <=1.16.1"
+    "minecraft": ">=1.15 <=1.15.2"
   },
   "license": "Apache-2.0",
   "icon": "icon.png"

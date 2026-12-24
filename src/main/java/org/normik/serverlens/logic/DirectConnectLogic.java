@@ -104,6 +104,7 @@ public final class DirectConnectLogic {
     private static final long UNKNOWN_PING = -1L;
     private static final String PLAYER_COUNT_SEPARATOR = "/";
 
+    private static final Component EMPTY_COMPONENT = new TextComponent("");
     private static final Component CANNOT_RESOLVE_MESSAGE = new TranslatableComponent("multiplayer.status.cannot_resolve").withStyle(ChatFormatting.RED);
     private static final Component CANNOT_CONNECT_MESSAGE = new TranslatableComponent("multiplayer.status.cannot_connect").withStyle(ChatFormatting.RED);
 
@@ -567,7 +568,7 @@ public final class DirectConnectLogic {
     }
 
     private static Component sanitizeDescription(Component description) {
-        return description != null ? description : TextComponent.EMPTY;
+        return description != null ? description : EMPTY_COMPONENT;
     }
 
     private static byte[] decodeFavicon(String favicon) {
@@ -588,7 +589,7 @@ public final class DirectConnectLogic {
                 "",
                 UNKNOWN_PING,
                 PingState.UNREACHABLE,
-                TextComponent.EMPTY,
+                EMPTY_COMPONENT,
                 null,
                 true
         );
