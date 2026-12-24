@@ -1,5 +1,5 @@
 /*
- * Copyright 2026 DevKnochen
+ * Copyright 2026 The normik Authors
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,23 +14,20 @@
  * limitations under the License.
  */
 
-package de.devknochen.serverlens;
+package org.normik.serverlens;
 
-import net.fabricmc.api.ClientModInitializer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import net.minecraft.network.chat.Component;
 
-public final class Main implements ClientModInitializer {
-
-    private static final Logger LOGGER = LoggerFactory.getLogger(Main.class);
-    private static final boolean DEBUG_MODE = Boolean.getBoolean("serverlens.debug");
-
-    @Override
-    public void onInitializeClient() {
-        LOGGER.info("ServerLens initialized");
+public interface ServerDataUpdater {
+    enum PingState {
+        INITIAL,
+        PINGING,
+        SUCCESSFUL,
+        INCOMPATIBLE,
+        UNREACHABLE
     }
 
-    public static boolean isDebugMode() {
-        return DEBUG_MODE;
-    }
+    void updateServerData(String name, Component motd, String players, long ping, PingState state);
+
+    void updateFavicon(byte[] favicon);
 }
