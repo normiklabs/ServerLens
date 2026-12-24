@@ -239,13 +239,13 @@ public abstract class DirectConnectScreenMixin extends Screen {
             return;
         }
 
-        int editorBottom = ipEdit.getY() + ipEdit.getHeight();
+        int editorBottom = ipEdit.y + ipEdit.getHeight();
         int desiredPreviewHeight = Math.max(
                 SERVERLENS$ICON_SIZE,
                 SERVERLENS$MOTD_Y_OFFSET + SERVERLENS$MAX_MOTD_LINES * this.font.lineHeight
         );
         int desiredButtonTop = editorBottom + SERVERLENS$PREVIEW_TOP_PADDING + desiredPreviewHeight + SERVERLENS$PREVIEW_BOTTOM_PADDING;
-        int defaultButtonTop = selectButton.getY();
+        int defaultButtonTop = selectButton.y;
         int neededShift = desiredButtonTop - defaultButtonTop;
         if (neededShift <= 0) {
             return;
@@ -253,8 +253,8 @@ public abstract class DirectConnectScreenMixin extends Screen {
 
         int lowestBottom = defaultButtonTop + selectButton.getHeight();
         for (GuiEventListener child : this.children()) {
-            if (child instanceof AbstractWidget widget && widget != ipEdit && widget.getY() >= defaultButtonTop) {
-                lowestBottom = Math.max(lowestBottom, widget.getY() + widget.getHeight());
+            if (child instanceof AbstractWidget widget && widget != ipEdit && widget.y >= defaultButtonTop) {
+                lowestBottom = Math.max(lowestBottom, widget.y + widget.getHeight());
             }
         }
 
@@ -265,8 +265,8 @@ public abstract class DirectConnectScreenMixin extends Screen {
         }
 
         for (GuiEventListener child : this.children()) {
-            if (child instanceof AbstractWidget widget && widget != ipEdit && widget.getY() >= defaultButtonTop) {
-                widget.setY(widget.getY() + shiftY);
+            if (child instanceof AbstractWidget widget && widget != ipEdit && widget.y >= defaultButtonTop) {
+                widget.y += shiftY;
             }
         }
     }
@@ -346,8 +346,8 @@ public abstract class DirectConnectScreenMixin extends Screen {
 
         int rowWidth = serverlens$clamp(this.width - SERVERLENS$SIDE_PADDING * 2, SERVERLENS$MIN_ROW_WIDTH, SERVERLENS$MAX_ROW_WIDTH);
         int baseX = (this.width - rowWidth) / 2;
-        int editorBottom = ipEdit != null ? ipEdit.getY() + ipEdit.getHeight() : this.height / 2 + SERVERLENS$FALLBACK_PREVIEW_Y_OFFSET;
-        int buttonTop = selectButton != null ? selectButton.getY() : this.height / 4 + SERVERLENS$JOIN_BUTTON_Y_OFFSET;
+        int editorBottom = ipEdit != null ? ipEdit.y + ipEdit.getHeight() : this.height / 2 + SERVERLENS$FALLBACK_PREVIEW_Y_OFFSET;
+        int buttonTop = selectButton != null ? selectButton.y : this.height / 4 + SERVERLENS$JOIN_BUTTON_Y_OFFSET;
         int availableHeight = buttonTop - editorBottom - SERVERLENS$PREVIEW_TOP_PADDING - SERVERLENS$PREVIEW_BOTTOM_PADDING;
         if (availableHeight < this.font.lineHeight) {
             return;

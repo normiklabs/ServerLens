@@ -20,7 +20,7 @@
   ],
   "depends": {
     "fabricloader": ">=0.14.21",
-    "minecraft": "1.19.3",
+    "minecraft": ">=1.19 <=1.19.2",
     "fabric-api": "*"
   },
   "license": "Apache-2.0",
