@@ -41,6 +41,10 @@ import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.client.multiplayer.resolver.ServerRedirectHandler;
 import net.minecraft.network.Connection;
 import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.network.PacketDecoder;
+import net.minecraft.network.PacketEncoder;
+import net.minecraft.network.Varint21FrameDecoder;
+import net.minecraft.network.Varint21LengthFieldPrepender;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.network.protocol.handshake.ClientIntentionPacket;
@@ -60,6 +64,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -437,6 +442,17 @@ public final class DirectConnectLogic {
         return description != null ? description : Component.empty();
     }
 
+    private static byte[] decodeFavicon(String favicon) {
+        if (favicon == null || !favicon.startsWith("data:image/png;base64,")) {
+            return null;
+        }
+        try {
+            return Base64.getMimeDecoder().decode(favicon.substring("data:image/png;base64,".length()));
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
     private static PingResult unreachableResult(String address, Component message) {
         return new PingResult(
                 address,
@@ -584,9 +600,12 @@ public final class DirectConnectLogic {
                             } catch (ChannelException ignored) {
                             }
                             ChannelPipeline pipeline = channel.pipeline();
-                            pipeline.addLast("timeout", new ReadTimeoutHandler(READ_TIMEOUT_SECONDS));
-                            Connection.configureSerialization(pipeline, PacketFlow.CLIENTBOUND);
-                            pipeline.addLast("packet_handler", connection);
+                            pipeline.addLast("timeout", new ReadTimeoutHandler(READ_TIMEOUT_SECONDS))
+                                    .addLast("splitter", new Varint21FrameDecoder())
+                                    .addLast("decoder", new PacketDecoder(PacketFlow.CLIENTBOUND))
+                                    .addLast("prepender", new Varint21LengthFieldPrepender())
+                                    .addLast("encoder", new PacketEncoder(PacketFlow.SERVERBOUND))
+                                    .addLast("packet_handler", connection);
                             pipeline.addLast("serverlens_lifecycle", new ChannelInboundHandlerAdapter() {
                                 @Override
                                 public void channelActive(ChannelHandlerContext ctx) throws Exception {
@@ -677,24 +696,24 @@ public final class DirectConnectLogic {
                     }
                     receivedStatus = true;
 
-                    ServerStatus status = packet.status();
-                    Component motd = sanitizeDescription(status.description());
+                    ServerStatus status = packet.getStatus();
+                    Component motd = sanitizeDescription(status.getDescription());
 
-                    String playerCount = status.players()
-                            .map(players -> players.online() + PLAYER_COUNT_SEPARATOR + players.max())
-                            .orElse("");
+                    ServerStatus.Players players = status.getPlayers();
+                    String playerCount = players != null
+                            ? players.getNumPlayers() + PLAYER_COUNT_SEPARATOR + players.getMaxPlayers()
+                            : "";
 
-                    Component versionName = status.version()
-                            .map(v -> (Component) Component.literal(v.name()))
-                            .orElseGet(() -> Component.translatable("multiplayer.status.old"));
-                    int protocol = status.version().map(ServerStatus.Version::protocol).orElse(0);
+                    ServerStatus.Version version = status.getVersion();
+                    Component versionName = version != null && version.getName() != null
+                            ? Component.literal(version.getName())
+                            : Component.translatable("multiplayer.status.old");
+                    int protocol = version != null ? version.getProtocol() : 0;
                     PingState state = protocol == expectedProtocolVersion
                             ? PingState.SUCCESSFUL
                             : PingState.INCOMPATIBLE;
 
-                    byte[] faviconBytes = status.favicon()
-                            .map(ServerStatus.Favicon::iconBytes)
-                            .orElse(null);
+                    byte[] faviconBytes = decodeFavicon(status.getFavicon());
 
                     // Emit full preview immediately on RTT 2 using the measured TCP SYN-ACK RTT,
                     // then silently refine ping with the exact Minecraft pong RTT on RTT 3.
@@ -733,8 +752,8 @@ public final class DirectConnectLogic {
                 }
 
                 @Override
-                public boolean isAcceptingMessages() {
-                    return !isTerminated() && connection.isConnected();
+                public Connection getConnection() {
+                    return connection;
                 }
             };
         }
