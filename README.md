@@ -12,7 +12,7 @@
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/frame-top.png" width="640" alt=""><br>
-  <img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/preview.png" width="628" alt="Image of ServerLens loaded ingame"><br>
+  <img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/preview-v3.png" width="628" alt="Image of ServerLens loaded ingame"><br>
   <img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/frame-bot.png" width="640" alt="">
 </p>
 
@@ -29,8 +29,8 @@
 <h3><img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/icon-grass.png" width="18" height="18" align="absmiddle" alt="">&nbsp; Minecraft Client (Fabric &amp; NeoForge)</h3>
 
 1. Download **ServerLens** for your Minecraft version and loader:
-   - **Fabric** (`1.14`–`26.4.x`): Also install [Fabric API](https://modrinth.com/mod/fabric-api) on `1.17+` *(standalone on `1.14`–`1.16.5`, no Fabric API required)*.
-   - **NeoForge** (`1.20.4`–`26.4.x`): No additional dependencies required.
+   - **Fabric**: Also install [Fabric API](https://modrinth.com/mod/fabric-api) on `1.17+` *(standalone on `1.14`–`1.16.5`, no Fabric API required)*.
+   - **NeoForge**: No additional dependencies required.
 2. Drop the `.jar` into your `mods/` folder.
 3. Boot up Minecraft and open **Multiplayer → Direct Connection**.
 
