@@ -24,9 +24,9 @@
   <img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/divider.png" width="640" alt="---">
 </p>
 
-<h2><img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/icon-getting-started.png" width="24" height="24" align="absmiddle" alt="">&nbsp; Getting started</h2>
+<h3><img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/icon-getting-started.png" width="24" height="24" align="absmiddle" alt="">&nbsp; Getting started</h3>
 
-<h3><img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/icon-grass.png" width="18" height="18" align="absmiddle" alt="">&nbsp; Minecraft Client (Fabric &amp; NeoForge)</h3>
+<h4><img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/icon-grass.png" width="18" height="18" align="absmiddle" alt="">&nbsp; Minecraft Client (Fabric &amp; NeoForge)</h4>
 
 1. Download **ServerLens** for your Minecraft version and loader:
    - **Fabric**: Also install [Fabric API](https://modrinth.com/mod/fabric-api) on `1.17+` *(standalone on `1.14`–`1.16.5`, no Fabric API required)*.
@@ -40,7 +40,7 @@
   <img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/divider.png" width="640" alt="---">
 </p>
 
-<h2><img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/icon-bug.png" width="24" height="24" align="absmiddle" alt="">&nbsp; Something broken?</h2>
+<h3><img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/icon-bug.png" width="24" height="24" align="absmiddle" alt="">&nbsp; Something broken?</h3>
 
 Open an issue on [GitHub](https://github.com/normiklabs/ServerLens/issues). Describe your issue, include your Minecraft version, mod loader (Fabric or NeoForge), other installed mods, and any crash logs. We'll sort it out.
 
@@ -48,7 +48,7 @@ Open an issue on [GitHub](https://github.com/normiklabs/ServerLens/issues). Desc
   <img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/divider.png" width="640" alt="---">
 </p>
 
-<h2><img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/icon-contact.png" width="24" height="24" align="absmiddle" alt="">&nbsp; Contact</h2>
+<h3><img src="https://raw.githubusercontent.com/normiklabs/ServerLens/main/assets/icon-contact.png" width="24" height="24" align="absmiddle" alt="">&nbsp; Contact</h3>
 
 Reach out to us at [contact@normik.org](mailto:contact@normik.org)
 
