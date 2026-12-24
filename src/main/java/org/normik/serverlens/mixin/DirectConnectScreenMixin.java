@@ -30,10 +30,10 @@ import net.minecraft.client.gui.screens.DirectJoinServerScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.TextComponent;
 import net.minecraft.network.chat.TranslatableComponent;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.FormattedCharSequence;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.normik.serverlens.ServerDataUpdater;
@@ -210,7 +210,7 @@ public abstract class DirectConnectScreenMixin extends Screen {
     @Unique
     private int serverlens$cachedMotdWidth = -1;
     @Unique
-    private List<FormattedCharSequence> serverlens$cachedMotdLines = Collections.emptyList();
+    private List<FormattedText> serverlens$cachedMotdLines = Collections.emptyList();
     @Unique
     private Component serverlens$cachedPlayersComponent;
     @Unique
