@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "org.normik.serverlens.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "DirectConnectScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
